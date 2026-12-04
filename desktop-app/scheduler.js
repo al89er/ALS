@@ -1,7 +1,7 @@
 const cron = require('node-cron');
 const cacheManager = require('./cache-manager');
 
-const VERSION = '1.7.2';
+const VERSION = '1.7.3';
 const HOME_DEVICE_ID = 'home_desktop_agent';
 const GRACE_PERIOD_MS = 300000; // 5 minutes
 const SLEEP_JUMP_THRESHOLD_MS = 45000;
@@ -915,6 +915,16 @@ async function executeGatedScheduledAction(actionType, meta, supabase) {
   const gate = await verifyPreExecutionGate(actionType, meta.boundRevision, meta.boundJobId, meta.dateString || todayStr, supabase);
   if (!gate.allowed) {
     console.warn(`[SCHEDULER] Pre-execution gate rejected ${actionType}: ${gate.reason}`);
+    if (supabase && typeof supabase.from === 'function' && !String(gate.reason || '').startsWith('ALREADY_COMPLETED')) {
+      try {
+        await supabase.from('logs').insert([{
+          device_id: HOME_DEVICE_ID,
+          action: actionType,
+          status: 'warning',
+          message: `[SCHEDULER] Skipped ${actionType}: ${gate.reason}`
+        }]);
+      } catch (_) {}
+    }
     return { executed: false, skipped: true, reason: gate.reason };
   }
 
@@ -1034,7 +1044,7 @@ function armSingleActionCron(actionType, scheduleData, effectiveRevision, supaba
 
   const triggerCallback = async () => {
     await executeGatedScheduledAction(actionType, {
-      boundRevision: effectiveRevision,
+      boundRevision: state[revKey],
       boundJobId: jobId,
       dateString: scheduleData.date,
       plannedTime: timeStr,

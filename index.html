@@ -1307,6 +1307,7 @@
                             <span id="schedRuleSourceLabel">Rule: Checking policy...</span>
                             <span id="controlSyncPill" style="font-family: var(--font-mono); font-size: 0.72rem; color: #93c5fd;">Syncing status...</span>
                         </div>
+                        <div id="upcomingHolidayBanner" style="display: none; margin-bottom: 0.85rem; padding: 0.55rem 0.75rem; border-radius: 8px; font-size: 0.76rem; cursor: pointer; align-items: center; justify-content: space-between; gap: 0.5rem;" onclick="jumpToUpcomingHoliday()"></div>
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
                             <div class="data-card">
                                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.4rem;">
@@ -1601,30 +1602,48 @@
                         <div class="panel-header">
                             <div>
                                 <h2 class="panel-title">Malaysian Public Holidays</h2>
-                                <span class="panel-subtitle">Suggested holidays require explicit approval before changing your schedule</span>
+                                <span class="panel-subtitle">Live JPM Gazette &amp; state-aware holidays — explicit approval required before changing your schedule</span>
                             </div>
                         </div>
                         <div class="sub-panel" style="display: flex; flex-direction: column; gap: 0.55rem; margin-bottom: 0.9rem;">
-                            <div style="font-size: 0.72rem; text-transform: uppercase; color: var(--text-secondary); font-weight: 600;">Import Malaysian Holiday Presets (Suggested)</div>
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
-                                <select id="holidayStateSelect" class="field-select">
-                                    <option value="National">National Holidays Only</option>
+                            <div style="font-size: 0.72rem; text-transform: uppercase; color: var(--text-secondary); font-weight: 600;">Fetch Live / State Public Holidays (Suggested)</div>
+                            <div style="display: grid; grid-template-columns: 1fr 110px; gap: 0.5rem;">
+                                <select id="holidayStateSelect" class="field-select" onchange="onHolidayStateChangeUI()">
                                     <option value="Selangor">National + Selangor (UPM Serdang)</option>
-                                    <option value="WP Kuala Lumpur">National + WP Kuala Lumpur</option>
-                                    <option value="WP Putrajaya">National + WP Putrajaya</option>
-                                    <option value="Johor">National + Johor</option>
-                                    <option value="Penang">National + Penang</option>
-                                    <option value="Sarawak">National + Sarawak</option>
-                                    <option value="Sabah">National + Sabah</option>
+                                    <option value="National">National (Federal) Holidays Only</option>
                                 </select>
-                                <select id="holidayYearSelect" class="field-select">
-                                    <option value="2026">2026</option>
-                                    <option value="2027">2027</option>
-                                </select>
+                                <select id="holidayYearSelect" class="field-select"></select>
                             </div>
+                            <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 0.76rem; color: var(--text-secondary); cursor: pointer;">
+                                <input type="checkbox" id="holidayIncludeReplacements" checked style="accent-color: var(--accent-blue);" />
+                                Include replacement holidays (Cuti Ganti)
+                            </label>
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                <button type="button" id="fetchHolidaysBtn" class="btn-chip" style="flex: 1; min-width: 130px;" onclick="fetchHolidayCandidatesUI()">Fetch Live Holidays</button>
+                                <button type="button" class="btn-chip" onclick="document.getElementById('holidayIcsFileInput')?.click()">Import .ics</button>
+                                <button type="button" class="btn-chip btn-chip-success" style="flex: 1; min-width: 130px;" onclick="approveAllSuggestedHolidaysUI()">Approve Pending</button>
+                                <input type="file" id="holidayIcsFileInput" accept=".ics,text/calendar" style="display: none;" onchange="importHolidayIcsFileUI(event)" />
+                            </div>
+                            <div id="holidayFetchStatus" style="display: none; font-size: 0.74rem; padding: 0.4rem 0.55rem; border-radius: 6px;"></div>
+                        </div>
+
+                        <!-- Inline Holiday Preview Tray -->
+                        <div id="holidayPreviewBox" class="sub-panel" style="display: none; flex-direction: column; gap: 0.55rem; margin-bottom: 0.9rem; border-color: rgba(59, 130, 246, 0.35);">
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                                <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                                    <span id="holidayPreviewTitle" style="font-size: 0.76rem; font-weight: 700; color: #93c5fd;">Preview</span>
+                                    <span id="holidayPreviewSourceBadge" class="action-status-pill action-status-pending"></span>
+                                </div>
+                                <div style="display: flex; gap: 0.3rem;">
+                                    <button type="button" class="btn-chip" style="min-height: 24px; padding: 0.15rem 0.45rem; font-size: 0.7rem;" onclick="selectHolidayPreviewCandidatesUI('all')">All</button>
+                                    <button type="button" class="btn-chip" style="min-height: 24px; padding: 0.15rem 0.45rem; font-size: 0.7rem;" onclick="selectHolidayPreviewCandidatesUI('new')">New Only</button>
+                                    <button type="button" class="btn-chip" style="min-height: 24px; padding: 0.15rem 0.45rem; font-size: 0.7rem;" onclick="selectHolidayPreviewCandidatesUI('none')">None</button>
+                                </div>
+                            </div>
+                            <div id="holidayPreviewList" style="display: flex; flex-direction: column; gap: 0.35rem; max-height: 220px; overflow-y: auto;"></div>
                             <div style="display: flex; gap: 0.5rem;">
-                                <button type="button" class="btn-chip" style="flex: 1;" onclick="importMalaysiaHolidayPresetUI()">Load Suggested Holidays</button>
-                                <button type="button" class="btn-chip btn-chip-success" style="flex: 1;" onclick="approveAllSuggestedHolidaysUI()">Approve Pending Holidays</button>
+                                <button type="button" id="saveHolidayPreviewBtn" class="btn btn-primary" style="flex: 1; padding: 0.5rem; font-size: 0.8rem;" onclick="saveSelectedHolidayCandidatesUI()">Save Selected as Suggested</button>
+                                <button type="button" class="btn-chip" onclick="closeHolidayPreviewUI()">Dismiss</button>
                             </div>
                         </div>
 
@@ -1647,6 +1666,24 @@
                                 </label>
                             </div>
                             <button type="button" class="btn btn-primary" style="padding: 0.6rem; font-size: 0.85rem;" onclick="addManualHolidayUI()">Add Holiday Entry</button>
+                        </div>
+
+                        <!-- Filter & Summary Bar -->
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 0.6rem;">
+                            <div style="display: flex; gap: 0.4rem; align-items: center;">
+                                <select id="holidayFilterYear" class="field-select" style="padding: 0.3rem 0.5rem; font-size: 0.74rem;" onchange="renderHolidaysUI()">
+                                    <option value="all">All Years</option>
+                                </select>
+                                <select id="holidayFilterStatus" class="field-select" style="padding: 0.3rem 0.5rem; font-size: 0.74rem;" onchange="renderHolidaysUI()">
+                                    <option value="all">All Status</option>
+                                    <option value="pending">Pending Only</option>
+                                    <option value="approved">Approved Only</option>
+                                </select>
+                            </div>
+                            <div style="display: flex; gap: 0.45rem; align-items: center;">
+                                <span id="holidayListSummary" style="font-size: 0.72rem; color: var(--text-secondary);">0 Approved • 0 Pending</span>
+                                <button type="button" class="btn-chip btn-chip-danger" style="min-height: 26px; padding: 0.15rem 0.5rem; font-size: 0.7rem;" onclick="clearPendingHolidaysUI()">Clear Pending</button>
+                            </div>
                         </div>
 
                         <div id="holidaysList" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 290px; overflow-y: auto;">
@@ -2195,44 +2232,429 @@
 
         const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+        // === PUBLIC HOLIDAY INTEGRATION ENGINE START ===
+        const HOLIDAY_API_ENDPOINTS = {
+            primary: 'https://mycal-api.huijun00100101.workers.dev/v1/holidays',
+            secondary: 'https://malaysia-holiday.dydxsoft.my/api/v1/holidays'
+        };
+
+        const MALAYSIA_STATE_CATALOG = [
+            { value: 'Selangor', label: 'National + Selangor (UPM Serdang)', mycalCode: 'selangor', dydxCode: 'SGR', weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'National', label: 'National (Federal) Holidays Only', mycalCode: null, dydxCode: null, weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'WP Kuala Lumpur', label: 'National + WP Kuala Lumpur', mycalCode: 'kuala-lumpur', dydxCode: 'KUL', weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'WP Putrajaya', label: 'National + WP Putrajaya', mycalCode: 'wp-putrajaya', dydxCode: 'PJY', weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'WP Labuan', label: 'National + WP Labuan', mycalCode: 'wp-labuan', dydxCode: 'LBN', weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'Johor', label: 'National + Johor', mycalCode: 'johor', dydxCode: 'JHR', weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'Kedah', label: 'National + Kedah', mycalCode: 'kedah', dydxCode: 'KDH', weekendGroup: 'A', replacedWeekday: 5 },
+            { value: 'Kelantan', label: 'National + Kelantan', mycalCode: 'kelantan', dydxCode: 'KTN', weekendGroup: 'A', replacedWeekday: 6 },
+            { value: 'Melaka', label: 'National + Melaka', mycalCode: 'melaka', dydxCode: 'MLK', weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'Negeri Sembilan', label: 'National + Negeri Sembilan', mycalCode: 'negeri-sembilan', dydxCode: 'NSN', weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'Pahang', label: 'National + Pahang', mycalCode: 'pahang', dydxCode: 'PHG', weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'Perak', label: 'National + Perak', mycalCode: 'perak', dydxCode: 'PRK', weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'Perlis', label: 'National + Perlis', mycalCode: 'perlis', dydxCode: 'PLS', weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'Penang', label: 'National + Penang', mycalCode: 'pulau-pinang', dydxCode: 'PNG', weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'Sabah', label: 'National + Sabah', mycalCode: 'sabah', dydxCode: 'SBH', weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'Sarawak', label: 'National + Sarawak', mycalCode: 'sarawak', dydxCode: 'SWK', weekendGroup: 'B', replacedWeekday: 0 },
+            { value: 'Terengganu', label: 'National + Terengganu', mycalCode: 'terengganu', dydxCode: 'TRG', weekendGroup: 'A', replacedWeekday: 5 }
+        ];
+
         const MALAYSIA_HOLIDAY_PRESETS = {
             '2026': [
-                { date: '2026-01-01', name: 'New Year\'s Day', scope: 'WP Kuala Lumpur,WP Putrajaya,Selangor' },
-                { date: '2026-02-01', name: 'Federal Territory Day & Thaipusam', scope: 'WP Kuala Lumpur,WP Putrajaya,Selangor,Johor,Penang' },
+                { date: '2026-01-01', name: 'New Year\'s Day', scope: 'WP Kuala Lumpur,WP Putrajaya,WP Labuan,Selangor,Melaka,Negeri Sembilan,Pahang,Perak,Penang,Sabah,Sarawak' },
+                { date: '2026-02-01', name: 'Federal Territory Day', scope: 'WP Kuala Lumpur,WP Putrajaya,WP Labuan' },
+                { date: '2026-02-01', name: 'Thaipusam', scope: 'WP Kuala Lumpur,WP Putrajaya,Selangor,Johor,Negeri Sembilan,Perak,Penang' },
                 { date: '2026-02-17', name: 'Chinese New Year', scope: 'National' },
                 { date: '2026-02-18', name: 'Chinese New Year (Day 2)', scope: 'National' },
-                { date: '2026-03-07', name: 'Nuzul Al-Quran', scope: 'WP Kuala Lumpur,WP Putrajaya,Selangor,Penang' },
-                { date: '2026-03-21', name: 'Hari Raya Aidilfitri (Est.)', scope: 'National' },
-                { date: '2026-03-22', name: 'Hari Raya Aidilfitri Day 2 (Est.)', scope: 'National' },
+                { date: '2026-03-07', name: 'Nuzul Al-Quran', scope: 'WP Kuala Lumpur,WP Putrajaya,WP Labuan,Selangor,Kelantan,Pahang,Perak,Perlis,Penang,Terengganu' },
+                { date: '2026-03-20', name: 'Hari Raya Aidilfitri (Additional Public Holiday)', scope: 'National' },
+                { date: '2026-03-21', name: 'Hari Raya Aidilfitri', scope: 'National' },
+                { date: '2026-03-22', name: 'Hari Raya Aidilfitri (Day 2)', scope: 'National' },
                 { date: '2026-05-01', name: 'Labour Day', scope: 'National' },
-                { date: '2026-05-27', name: 'Hari Raya Haji (Est.)', scope: 'National' },
+                { date: '2026-05-27', name: 'Hari Raya Haji', scope: 'National' },
+                { date: '2026-05-30', name: 'Harvest Festival (Kaamatan)', scope: 'Sabah,WP Labuan' },
                 { date: '2026-05-31', name: 'Wesak Day', scope: 'National' },
                 { date: '2026-06-01', name: 'Yang di-Pertuan Agong\'s Birthday', scope: 'National' },
                 { date: '2026-06-17', name: 'Awal Muharram (Maal Hijrah)', scope: 'National' },
-                { date: '2026-08-25', name: 'Maulidur Rasul', scope: 'National' },
+                { date: '2026-08-25', name: 'Maulidur Rasul (Est.)', scope: 'National' },
                 { date: '2026-08-31', name: 'National Day (Merdeka)', scope: 'National' },
                 { date: '2026-09-16', name: 'Malaysia Day', scope: 'National' },
-                { date: '2026-11-08', name: 'Deepavali (Est.)', scope: 'National' },
+                { date: '2026-11-08', name: 'Deepavali', scope: 'National' },
                 { date: '2026-12-11', name: 'Sultan of Selangor\'s Birthday', scope: 'Selangor' },
                 { date: '2026-12-25', name: 'Christmas Day', scope: 'National' }
             ],
             '2027': [
-                { date: '2027-01-01', name: 'New Year\'s Day', scope: 'WP Kuala Lumpur,WP Putrajaya,Selangor' },
-                { date: '2027-02-01', name: 'Federal Territory Day', scope: 'WP Kuala Lumpur,WP Putrajaya' },
+                { date: '2027-01-01', name: 'New Year\'s Day', scope: 'WP Kuala Lumpur,WP Putrajaya,WP Labuan,Selangor,Melaka,Negeri Sembilan,Pahang,Perak,Penang,Sabah,Sarawak' },
+                { date: '2027-01-22', name: 'Thaipusam', scope: 'WP Kuala Lumpur,WP Putrajaya,Selangor,Johor,Negeri Sembilan,Perak,Penang' },
+                { date: '2027-02-01', name: 'Federal Territory Day', scope: 'WP Kuala Lumpur,WP Putrajaya,WP Labuan' },
                 { date: '2027-02-06', name: 'Chinese New Year', scope: 'National' },
                 { date: '2027-02-07', name: 'Chinese New Year (Day 2)', scope: 'National' },
+                { date: '2027-02-24', name: 'Nuzul Al-Quran (Est.)', scope: 'WP Kuala Lumpur,WP Putrajaya,WP Labuan,Selangor,Kelantan,Pahang,Perak,Perlis,Penang,Terengganu' },
                 { date: '2027-03-10', name: 'Hari Raya Aidilfitri (Est.)', scope: 'National' },
                 { date: '2027-03-11', name: 'Hari Raya Aidilfitri Day 2 (Est.)', scope: 'National' },
                 { date: '2027-05-01', name: 'Labour Day', scope: 'National' },
                 { date: '2027-05-17', name: 'Hari Raya Haji (Est.)', scope: 'National' },
                 { date: '2027-05-20', name: 'Wesak Day', scope: 'National' },
+                { date: '2027-05-30', name: 'Harvest Festival (Kaamatan)', scope: 'Sabah,WP Labuan' },
+                { date: '2027-06-06', name: 'Awal Muharram (Maal Hijrah) (Est.)', scope: 'National' },
                 { date: '2027-06-07', name: 'Yang di-Pertuan Agong\'s Birthday', scope: 'National' },
+                { date: '2027-08-15', name: 'Maulidur Rasul (Est.)', scope: 'National' },
                 { date: '2027-08-31', name: 'National Day (Merdeka)', scope: 'National' },
                 { date: '2027-09-16', name: 'Malaysia Day', scope: 'National' },
+                { date: '2027-10-28', name: 'Deepavali (Est.)', scope: 'National' },
                 { date: '2027-12-11', name: 'Sultan of Selangor\'s Birthday', scope: 'Selangor' },
                 { date: '2027-12-25', name: 'Christmas Day', scope: 'National' }
             ]
         };
+
+        function getHolidayStateMeta(stateValue) {
+            return MALAYSIA_STATE_CATALOG.find(s => s.value === stateValue) || MALAYSIA_STATE_CATALOG[0];
+        }
+
+        function isValidIsoDateStr(dateStr) {
+            return typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr);
+        }
+
+        function deduplicateHolidaysByDate(list) {
+            const byDate = new Map();
+            for (const item of list) {
+                if (!item || !isValidIsoDateStr(item.date)) continue;
+                const cleanName = String(item.name || '').trim();
+                if (!cleanName) continue;
+                const existing = byDate.get(item.date);
+                if (!existing) {
+                    byDate.set(item.date, {
+                        date: item.date,
+                        name: cleanName,
+                        state_scope: item.state_scope || 'National',
+                        source: item.source || 'imported',
+                        isTentative: Boolean(item.isTentative),
+                        isReplacement: Boolean(item.isReplacement),
+                        replacedFrom: item.replacedFrom || null,
+                        gazetteRef: item.gazetteRef || null
+                    });
+                } else {
+                    const parts = existing.name.split(' & ');
+                    if (!parts.includes(cleanName)) {
+                        existing.name = `${existing.name} & ${cleanName}`;
+                    }
+                    existing.isTentative = existing.isTentative || Boolean(item.isTentative);
+                    if (existing.state_scope !== 'National' && item.state_scope === 'National') {
+                        existing.state_scope = 'National';
+                    }
+                }
+            }
+            return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+        }
+
+        function normalizeMyCalHolidays(payload, stateValue) {
+            const rows = Array.isArray(payload?.data) ? payload.data : [];
+            const mapped = rows.map(item => {
+                const rawName = (item && typeof item.name === 'object')
+                    ? (item.name.en || item.name.ms || '')
+                    : (item?.name || '');
+                let name = String(rawName).trim();
+                const isTentative = item?.status === 'tentative';
+                if (isTentative && name && !/\(est\.?\)/i.test(name)) {
+                    name = `${name} (Est.)`;
+                }
+                const scope = (stateValue === 'National' || item?.type === 'federal') ? 'National' : stateValue;
+                return {
+                    date: String(item?.date || '').slice(0, 10),
+                    name,
+                    state_scope: scope,
+                    source: 'imported',
+                    isTentative,
+                    isReplacement: Boolean(item?.isReplacement),
+                    gazetteRef: item?.gazetteRef || null
+                };
+            });
+            return deduplicateHolidaysByDate(mapped);
+        }
+
+        function normalizeDydxHolidays(payload, stateValue) {
+            const rows = Array.isArray(payload?.data) ? payload.data : [];
+            const mapped = rows.map(item => {
+                let name = String(item?.name || '').trim();
+                const isTentative = Boolean(item?.is_subject_to_change);
+                if (isTentative && name && !/\(est\.?\)/i.test(name)) {
+                    name = `${name} (Est.)`;
+                }
+                return {
+                    date: String(item?.date || '').slice(0, 10),
+                    name,
+                    state_scope: stateValue || 'National',
+                    source: 'imported',
+                    isTentative,
+                    isReplacement: false
+                };
+            });
+            return deduplicateHolidaysByDate(mapped);
+        }
+
+        function getOfflinePresetHolidays(stateValue, year) {
+            const preset = MALAYSIA_HOLIDAY_PRESETS[String(year)] || [];
+            const filtered = preset.filter(h => {
+                if (h.scope === 'National') return true;
+                if (stateValue === 'National') return false;
+                return h.scope.split(',').map(s => s.trim()).includes(stateValue);
+            });
+            return deduplicateHolidaysByDate(filtered.map(h => ({
+                date: h.date,
+                name: h.name,
+                state_scope: h.scope === 'National' ? 'National' : stateValue,
+                source: 'preset_malaysia',
+                isTentative: /\(est\.?\)/i.test(h.name),
+                isReplacement: false
+            })));
+        }
+
+        function appendReplacementHolidays(holidays, stateMeta) {
+            const list = deduplicateHolidaysByDate(holidays);
+            const meta = stateMeta || getHolidayStateMeta('Selangor');
+            const weekendDays = meta.weekendGroup === 'A' ? [5, 6] : [0, 6];
+            const replacedWeekday = Number.isInteger(meta.replacedWeekday) ? meta.replacedWeekday : 0;
+            const occupied = new Set(list.map(h => h.date));
+            const out = [...list];
+
+            for (const h of list) {
+                if (h.isReplacement) continue;
+                const [y, m, d] = h.date.split('-').map(Number);
+                const dt = new Date(y, m - 1, d, 12, 0, 0, 0);
+                if (dt.getDay() !== replacedWeekday) continue;
+
+                const cursor = new Date(y, m - 1, d, 12, 0, 0, 0);
+                for (let step = 1; step <= 7; step++) {
+                    cursor.setDate(cursor.getDate() + 1);
+                    const dow = cursor.getDay();
+                    const candStr = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`;
+                    if (!weekendDays.includes(dow) && !occupied.has(candStr)) {
+                        occupied.add(candStr);
+                        out.push({
+                            date: candStr,
+                            name: `${h.name} (Replacement Holiday)`,
+                            state_scope: h.state_scope,
+                            source: h.source || 'imported',
+                            isTentative: h.isTentative,
+                            isReplacement: true,
+                            replacedFrom: h.date
+                        });
+                        break;
+                    }
+                }
+            }
+            return out.sort((a, b) => a.date.localeCompare(b.date));
+        }
+
+        function parseIcsDateToken(rawVal) {
+            const val = String(rawVal || '').trim();
+            const m = val.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})Z?)?$/);
+            if (!m) return null;
+            return {
+                dateStr: `${m[1]}-${m[2]}-${m[3]}`,
+                isDateOnly: !m[4],
+                isMidnight: !m[4] || (m[4] === '00' && m[5] === '00' && m[6] === '00')
+            };
+        }
+
+        function unescapeIcsText(str) {
+            return String(str || '')
+                .replace(/\\n/gi, ' ')
+                .replace(/\\,/g, ',')
+                .replace(/\\;/g, ';')
+                .replace(/\\\\/g, '\\')
+                .trim();
+        }
+
+        function parseIcsHolidays(icsText) {
+            if (!icsText || typeof icsText !== 'string') return [];
+            const unfolded = icsText.replace(/\r?\n[ \t]/g, '');
+            const lines = unfolded.split(/\r?\n/);
+            const entries = [];
+            let inEvent = false;
+            let cur = {};
+
+            for (const rawLine of lines) {
+                const line = rawLine.trim();
+                if (!line) continue;
+                if (line.toUpperCase() === 'BEGIN:VEVENT') {
+                    inEvent = true;
+                    cur = {};
+                    continue;
+                }
+                if (line.toUpperCase() === 'END:VEVENT') {
+                    if (inEvent && cur.dtstart && cur.summary) {
+                        const startTok = parseIcsDateToken(cur.dtstart);
+                        if (startTok) {
+                            const endTok = cur.dtend ? parseIcsDateToken(cur.dtend) : null;
+                            const [sy, sm, sd] = startTok.dateStr.split('-').map(Number);
+                            const startDt = new Date(sy, sm - 1, sd, 12, 0, 0, 0);
+                            let spanDays = 1;
+                            if (endTok && endTok.dateStr > startTok.dateStr) {
+                                const [ey, em, ed] = endTok.dateStr.split('-').map(Number);
+                                const endDt = new Date(ey, em - 1, ed, 12, 0, 0, 0);
+                                const diffDays = Math.round((endDt - startDt) / 86400000);
+                                spanDays = endTok.isDateOnly || endTok.isMidnight ? diffDays : diffDays + 1;
+                                spanDays = Math.max(1, Math.min(spanDays, 14));
+                            }
+                            for (let i = 0; i < spanDays; i++) {
+                                const d = new Date(sy, sm - 1, sd + i, 12, 0, 0, 0);
+                                const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                                entries.push({
+                                    date: ds,
+                                    name: cur.summary,
+                                    state_scope: 'ICS Import',
+                                    source: 'imported',
+                                    isTentative: false,
+                                    isReplacement: false
+                                });
+                            }
+                        }
+                    }
+                    inEvent = false;
+                    cur = {};
+                    continue;
+                }
+                if (!inEvent) continue;
+                const colonIdx = line.indexOf(':');
+                if (colonIdx === -1) continue;
+                const propName = line.slice(0, colonIdx).split(';')[0].toUpperCase();
+                const propVal = line.slice(colonIdx + 1);
+                if (propName === 'DTSTART') cur.dtstart = propVal;
+                else if (propName === 'DTEND') cur.dtend = propVal;
+                else if (propName === 'SUMMARY') cur.summary = unescapeIcsText(propVal);
+            }
+            return deduplicateHolidaysByDate(entries);
+        }
+
+        async function fetchJsonWithTimeout(url, fetchImpl, timeoutMs) {
+            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+            try {
+                const res = await fetchImpl(url, controller ? { signal: controller.signal } : undefined);
+                if (!res || !res.ok) {
+                    throw new Error(`HTTP ${res ? res.status : 'ERR'}`);
+                }
+                return await res.json();
+            } finally {
+                if (timer) clearTimeout(timer);
+            }
+        }
+
+        async function fetchPublicHolidaysForSelection(stateValue, year, options = {}) {
+            const stateMeta = getHolidayStateMeta(stateValue);
+            const yr = String(year || new Date().getFullYear());
+            const includeReplacements = options.includeReplacements !== false;
+            const fetchImpl = options.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+            const timeoutMs = Number(options.timeoutMs || 8000);
+            const errors = [];
+
+            if (fetchImpl) {
+                try {
+                    const primaryUrl = stateMeta.mycalCode
+                        ? `${HOLIDAY_API_ENDPOINTS.primary}?year=${encodeURIComponent(yr)}&state=${encodeURIComponent(stateMeta.mycalCode)}`
+                        : `${HOLIDAY_API_ENDPOINTS.primary}?year=${encodeURIComponent(yr)}&type=federal`;
+                    const payload = await fetchJsonWithTimeout(primaryUrl, fetchImpl, timeoutMs);
+                    const normalized = normalizeMyCalHolidays(payload, stateMeta.value);
+                    if (normalized.length > 0) {
+                        const items = includeReplacements ? appendReplacementHolidays(normalized, stateMeta) : normalized;
+                        return {
+                            items,
+                            provider: 'Live JPM Gazette API (mycal-api)',
+                            providerKind: 'live_primary',
+                            fallbackReason: null,
+                            stateValue: stateMeta.value,
+                            year: yr
+                        };
+                    }
+                    errors.push('Primary API returned empty list');
+                } catch (err) {
+                    errors.push(`Primary API failed: ${err.message}`);
+                }
+
+                if (stateMeta.dydxCode) {
+                    try {
+                        const secondaryUrl = `${HOLIDAY_API_ENDPOINTS.secondary}?year=${encodeURIComponent(yr)}&state=${encodeURIComponent(stateMeta.dydxCode)}`;
+                        const payload = await fetchJsonWithTimeout(secondaryUrl, fetchImpl, timeoutMs);
+                        const normalized = normalizeDydxHolidays(payload, stateMeta.value);
+                        if (normalized.length > 0) {
+                            const items = includeReplacements ? appendReplacementHolidays(normalized, stateMeta) : normalized;
+                            return {
+                                items,
+                                provider: 'Malaysia Holiday Live API (dydxsoft)',
+                                providerKind: 'live_secondary',
+                                fallbackReason: errors.join('; '),
+                                stateValue: stateMeta.value,
+                                year: yr
+                            };
+                        }
+                        errors.push('Secondary API returned empty list');
+                    } catch (err) {
+                        errors.push(`Secondary API failed: ${err.message}`);
+                    }
+                }
+            } else {
+                errors.push('Fetch API unavailable');
+            }
+
+            const presetItems = getOfflinePresetHolidays(stateMeta.value, yr);
+            const items = includeReplacements ? appendReplacementHolidays(presetItems, stateMeta) : presetItems;
+            return {
+                items,
+                provider: 'Offline Built-in Malaysia Preset',
+                providerKind: 'offline_preset',
+                fallbackReason: errors.join('; ') || 'Offline fallback',
+                stateValue: stateMeta.value,
+                year: yr
+            };
+        }
+
+        function buildHolidayUpsertRows(selectedItems, existingHolidaysMap, deviceId, userId, nowIso) {
+            const ts = nowIso || new Date().toISOString();
+            const existingMap = existingHolidaysMap || {};
+            const rows = [];
+            for (const item of (selectedItems || [])) {
+                if (!item || !isValidIsoDateStr(item.date)) continue;
+                const cleanName = String(item.name || '').trim();
+                if (!cleanName) continue;
+                const existing = existingMap[item.date];
+                const allowedSource = ['manual', 'preset_malaysia', 'imported'].includes(item.source) ? item.source : 'imported';
+                const row = {
+                    date: item.date,
+                    device_id: deviceId,
+                    name: cleanName,
+                    state_scope: String(item.state_scope || 'National'),
+                    mode: existing && existing.mode ? existing.mode : 'full_skip',
+                    source: allowedSource,
+                    approved: existing ? Boolean(existing.approved) : false,
+                    approved_at: existing && existing.approved ? (existing.approved_at || ts) : null,
+                    updated_at: ts
+                };
+                if (userId) row.user_id = userId;
+                rows.push(row);
+            }
+            return rows;
+        }
+
+        function getUpcomingHolidaySummary(holidaysMap, todayStr, windowDays = 30) {
+            if (!holidaysMap || !isValidIsoDateStr(todayStr)) return null;
+            const todayHol = holidaysMap[todayStr];
+            if (todayHol) {
+                return { isToday: true, daysUntil: 0, holiday: todayHol };
+            }
+            const [ty, tm, td] = todayStr.split('-').map(Number);
+            const todayMs = new Date(ty, tm - 1, td, 12, 0, 0, 0).getTime();
+            const upcoming = Object.values(holidaysMap)
+                .filter(h => h && isValidIsoDateStr(h.date) && h.date > todayStr)
+                .map(h => {
+                    const [hy, hm, hd] = h.date.split('-').map(Number);
+                    const diff = Math.round((new Date(hy, hm - 1, hd, 12, 0, 0, 0).getTime() - todayMs) / 86400000);
+                    return { isToday: false, daysUntil: diff, holiday: h };
+                })
+                .filter(x => x.daysUntil >= 1 && x.daysUntil <= windowDays)
+                .sort((a, b) => a.daysUntil - b.daysUntil);
+            return upcoming.length > 0 ? upcoming[0] : null;
+        }
+        // === PUBLIC HOLIDAY INTEGRATION ENGINE END ===
 
         function compareSemverClient(v1, v2) {
             if (!v1 && !v2) return 0;
@@ -2695,6 +3117,7 @@
             }
             renderCalendar();
             renderDateInspector();
+            renderUpcomingHolidayBanner();
         }
 
         function renderDateInspector() {
@@ -2722,15 +3145,21 @@
             if (holBanner) {
                 const hol = policyState.holidays ? policyState.holidays[dateStr] : null;
                 if (hol && !hol.approved) {
-                    holBanner.style.display = 'block';
+                    holBanner.style.display = 'flex';
+                    holBanner.style.alignItems = 'center';
+                    holBanner.style.justifyContent = 'space-between';
+                    holBanner.style.gap = '0.5rem';
                     holBanner.style.background = 'rgba(245, 158, 11, 0.12)';
                     holBanner.style.color = '#fcd34d';
-                    holBanner.innerText = `Suggested Holiday: ${hol.name} (Pending your approval — not yet affecting schedule)`;
+                    holBanner.innerHTML = `<span>Suggested Holiday: ${escapeHtml(hol.name)} (Pending approval)</span><button type="button" class="btn-chip btn-chip-success" style="min-height: 24px; padding: 0.15rem 0.5rem; font-size: 0.7rem;" onclick="toggleHolidayApprovalUI('${dateStr}', true)">Approve</button>`;
                 } else if (hol && hol.approved) {
-                    holBanner.style.display = 'block';
+                    holBanner.style.display = 'flex';
+                    holBanner.style.alignItems = 'center';
+                    holBanner.style.justifyContent = 'space-between';
+                    holBanner.style.gap = '0.5rem';
                     holBanner.style.background = 'rgba(16, 185, 129, 0.12)';
                     holBanner.style.color = '#6ee7b7';
-                    holBanner.innerText = `Approved Holiday: ${hol.name} (${hol.state_scope})`;
+                    holBanner.innerHTML = `<span>Approved Holiday: ${escapeHtml(hol.name)} (${escapeHtml(hol.state_scope)})</span><button type="button" class="btn-chip" style="min-height: 24px; padding: 0.15rem 0.5rem; font-size: 0.7rem;" onclick="toggleHolidayApprovalUI('${dateStr}', false)">Unapprove</button>`;
                 } else {
                     holBanner.style.display = 'none';
                 }
@@ -3158,33 +3587,358 @@
             beginAwaitingAck(policyState.revision);
         }
 
-        function renderHolidaysUI() {
-            const list = document.getElementById('holidaysList');
-            if (!list) return;
-            list.innerHTML = '';
+        let pendingHolidayPreview = null;
+        let lastUpcomingHolidayDate = null;
 
-            const holidays = Object.values(policyState.holidays || {}).sort((a, b) => a.date.localeCompare(b.date));
-            if (holidays.length === 0) {
-                list.innerHTML = '<div style="font-size: 0.8rem; color: var(--text-secondary);">No holidays added or imported yet.</div>';
+        function initHolidayControlsUI() {
+            const stateSel = document.getElementById('holidayStateSelect');
+            if (stateSel && stateSel.dataset.populated !== '1') {
+                const savedState = localStorage.getItem('als_holiday_preferred_state') || 'Selangor';
+                stateSel.innerHTML = '';
+                MALAYSIA_STATE_CATALOG.forEach(st => {
+                    const opt = document.createElement('option');
+                    opt.value = st.value;
+                    opt.innerText = st.label;
+                    if (st.value === savedState) opt.selected = true;
+                    stateSel.appendChild(opt);
+                });
+                stateSel.dataset.populated = '1';
+            }
+
+            const yearSel = document.getElementById('holidayYearSelect');
+            if (yearSel && yearSel.dataset.populated !== '1') {
+                const curYear = new Date().getFullYear();
+                const years = [curYear - 1, curYear, curYear + 1, curYear + 2];
+                yearSel.innerHTML = '';
+                years.forEach(y => {
+                    const opt = document.createElement('option');
+                    opt.value = String(y);
+                    opt.innerText = String(y);
+                    if (y === curYear) opt.selected = true;
+                    yearSel.appendChild(opt);
+                });
+                yearSel.dataset.populated = '1';
+            }
+        }
+
+        function onHolidayStateChangeUI() {
+            const val = document.getElementById('holidayStateSelect')?.value;
+            if (val) localStorage.setItem('als_holiday_preferred_state', val);
+        }
+
+        function setHolidayFetchStatus(kind, msg) {
+            const el = document.getElementById('holidayFetchStatus');
+            if (!el) return;
+            if (!msg) { el.style.display = 'none'; return; }
+            el.style.display = 'block';
+            if (kind === 'error') {
+                el.style.background = 'rgba(239, 68, 68, 0.12)';
+                el.style.color = '#fca5a5';
+            } else if (kind === 'warn') {
+                el.style.background = 'rgba(245, 158, 11, 0.12)';
+                el.style.color = '#fcd34d';
+            } else if (kind === 'success') {
+                el.style.background = 'rgba(16, 185, 129, 0.12)';
+                el.style.color = '#6ee7b7';
+            } else {
+                el.style.background = 'rgba(59, 130, 246, 0.12)';
+                el.style.color = '#93c5fd';
+            }
+            el.innerText = msg;
+        }
+
+        function jumpToUpcomingHoliday() {
+            if (typeof switchTab === 'function') switchTab('skips');
+            if (lastUpcomingHolidayDate && typeof onCalendarDateClick === 'function') {
+                const [y, m] = lastUpcomingHolidayDate.split('-').map(Number);
+                if (y && m) {
+                    currentNavDate = new Date(y, m - 1, 1);
+                }
+                onCalendarDateClick(lastUpcomingHolidayDate);
+            }
+        }
+
+        function renderUpcomingHolidayBanner() {
+            const banner = document.getElementById('upcomingHolidayBanner');
+            if (!banner) return;
+            const d = new Date();
+            const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const summary = getUpcomingHolidaySummary(policyState.holidays, todayStr, 30);
+            if (!summary) {
+                banner.style.display = 'none';
+                lastUpcomingHolidayDate = null;
+                return;
+            }
+            const h = summary.holiday;
+            lastUpcomingHolidayDate = h.date;
+            banner.style.display = 'flex';
+            if (summary.isToday) {
+                if (h.approved) {
+                    banner.style.background = 'rgba(16, 185, 129, 0.12)';
+                    banner.style.border = '1px solid rgba(16, 185, 129, 0.32)';
+                    banner.style.color = '#6ee7b7';
+                    banner.innerHTML = `<span>★ Today is <strong>${escapeHtml(h.name)}</strong> (Approved Holiday)</span><span style="font-size:0.7rem; opacity:0.85;">View →</span>`;
+                } else {
+                    banner.style.background = 'rgba(245, 158, 11, 0.12)';
+                    banner.style.border = '1px solid rgba(245, 158, 11, 0.35)';
+                    banner.style.color = '#fcd34d';
+                    banner.innerHTML = `<span>☆ Today is <strong>${escapeHtml(h.name)}</strong> (Suggested — click to approve)</span><span style="font-size:0.7rem; opacity:0.85;">Review →</span>`;
+                }
+            } else {
+                const dayLabel = summary.daysUntil === 1 ? 'tomorrow' : `in ${summary.daysUntil} days`;
+                const statusTxt = h.approved ? '★ Approved' : '☆ Pending Approval';
+                banner.style.background = 'rgba(59, 130, 246, 0.1)';
+                banner.style.border = '1px solid rgba(59, 130, 246, 0.28)';
+                banner.style.color = '#93c5fd';
+                banner.innerHTML = `<span>Next holiday: <strong>${escapeHtml(h.name)}</strong> (${h.date}, ${dayLabel}) • ${statusTxt}</span><span style="font-size:0.7rem; opacity:0.85;">Manage →</span>`;
+            }
+        }
+
+        function renderHolidayPreviewBox() {
+            const box = document.getElementById('holidayPreviewBox');
+            const list = document.getElementById('holidayPreviewList');
+            const titleEl = document.getElementById('holidayPreviewTitle');
+            const badgeEl = document.getElementById('holidayPreviewSourceBadge');
+            if (!box || !list) return;
+
+            if (!pendingHolidayPreview || !Array.isArray(pendingHolidayPreview.items) || pendingHolidayPreview.items.length === 0) {
+                box.style.display = 'none';
                 return;
             }
 
+            box.style.display = 'flex';
+            const checkedCount = pendingHolidayPreview.items.filter(x => x._checked).length;
+            if (titleEl) titleEl.innerText = `Preview (${checkedCount}/${pendingHolidayPreview.items.length} selected)`;
+            if (badgeEl) {
+                badgeEl.innerText = pendingHolidayPreview.provider || 'Imported';
+                badgeEl.className = pendingHolidayPreview.providerKind === 'offline_preset'
+                    ? 'action-status-pill action-status-missed_window'
+                    : 'action-status-pill action-status-completed';
+            }
+
+            list.innerHTML = '';
+            pendingHolidayPreview.items.forEach((item, idx) => {
+                const existing = policyState.holidays ? policyState.holidays[item.date] : null;
+                const dt = new Date(item.date + 'T12:00:00');
+                const dayName = DAY_NAMES[dt.getDay()];
+                const tags = [];
+                if (item.isReplacement) tags.push('<span style="font-size:0.65rem; padding:0.1rem 0.35rem; border-radius:4px; background:rgba(139,92,246,0.2); color:#c4b5fd;">Cuti Ganti</span>');
+                if (item.isTentative) tags.push('<span style="font-size:0.65rem; padding:0.1rem 0.35rem; border-radius:4px; background:rgba(245,158,11,0.18); color:#fcd34d;">Est.</span>');
+                if (existing?.approved) tags.push('<span style="font-size:0.65rem; padding:0.1rem 0.35rem; border-radius:4px; background:rgba(16,185,129,0.18); color:#6ee7b7;">Already Approved</span>');
+                else if (existing) tags.push('<span style="font-size:0.65rem; padding:0.1rem 0.35rem; border-radius:4px; background:rgba(148,163,184,0.18); color:#cbd5e1;">Already Saved</span>');
+
+                const row = document.createElement('label');
+                row.style.cssText = 'display:flex; align-items:center; gap:0.5rem; padding:0.35rem 0.5rem; border-radius:6px; background:rgba(0,0,0,0.22); cursor:pointer; font-size:0.76rem;';
+                row.innerHTML = `
+                    <input type="checkbox" ${item._checked ? 'checked' : ''} style="accent-color: var(--accent-blue);" onchange="toggleHolidayPreviewItemUI(${idx}, this.checked)" />
+                    <span style="font-family: var(--font-mono); color:#cbd5e1; white-space:nowrap;">${item.date} (${dayName})</span>
+                    <span style="flex:1; color:#fff; font-weight:500;">${escapeHtml(item.name)}</span>
+                    <span style="display:flex; gap:0.25rem; flex-wrap:wrap;">${tags.join('')}</span>
+                `;
+                list.appendChild(row);
+            });
+        }
+
+        function toggleHolidayPreviewItemUI(index, checked) {
+            if (!pendingHolidayPreview || !pendingHolidayPreview.items[index]) return;
+            pendingHolidayPreview.items[index]._checked = Boolean(checked);
+            const titleEl = document.getElementById('holidayPreviewTitle');
+            if (titleEl) {
+                const checkedCount = pendingHolidayPreview.items.filter(x => x._checked).length;
+                titleEl.innerText = `Preview (${checkedCount}/${pendingHolidayPreview.items.length} selected)`;
+            }
+        }
+
+        function selectHolidayPreviewCandidatesUI(mode) {
+            if (!pendingHolidayPreview || !Array.isArray(pendingHolidayPreview.items)) return;
+            pendingHolidayPreview.items.forEach(item => {
+                const existing = policyState.holidays ? policyState.holidays[item.date] : null;
+                if (mode === 'all') item._checked = true;
+                else if (mode === 'none') item._checked = false;
+                else if (mode === 'new') item._checked = !existing;
+            });
+            renderHolidayPreviewBox();
+        }
+
+        function closeHolidayPreviewUI() {
+            pendingHolidayPreview = null;
+            renderHolidayPreviewBox();
+        }
+
+        async function fetchHolidayCandidatesUI() {
+            if (!isHomeAutoScheduleAuthorized() || !policyState.schema_ready) return;
+            initHolidayControlsUI();
+            const state = document.getElementById('holidayStateSelect')?.value || 'Selangor';
+            const year = document.getElementById('holidayYearSelect')?.value || String(new Date().getFullYear());
+            const includeReplacements = document.getElementById('holidayIncludeReplacements')?.checked !== false;
+            const btn = document.getElementById('fetchHolidaysBtn');
+            if (btn) { btn.disabled = true; btn.innerText = 'Fetching...'; }
+            setHolidayFetchStatus('info', `Fetching ${state} holidays for ${year}...`);
+
+            try {
+                const result = await fetchPublicHolidaysForSelection(state, year, { includeReplacements });
+                if (!result.items || result.items.length === 0) {
+                    setHolidayFetchStatus('warn', `No holidays found for ${state} (${year}). Try adding manually or importing an .ics file.`);
+                    pendingHolidayPreview = null;
+                    renderHolidayPreviewBox();
+                    return;
+                }
+                const existingMap = policyState.holidays || {};
+                pendingHolidayPreview = {
+                    ...result,
+                    items: result.items.map(item => ({
+                        ...item,
+                        _checked: !existingMap[item.date]?.approved
+                    }))
+                };
+                if (result.providerKind === 'offline_preset') {
+                    setHolidayFetchStatus('warn', `Live APIs unavailable (${result.fallbackReason || 'offline'}). Loaded ${result.items.length} built-in preset holiday(s) for review.`);
+                } else {
+                    setHolidayFetchStatus('success', `Fetched ${result.items.length} holiday(s) from ${result.provider}. Review & save below.`);
+                }
+                renderHolidayPreviewBox();
+            } catch (err) {
+                setHolidayFetchStatus('error', `Failed to fetch holidays: ${err.message}`);
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerText = 'Fetch Live Holidays'; }
+            }
+        }
+
+        async function importHolidayIcsFileUI(event) {
+            if (!isHomeAutoScheduleAuthorized() || !policyState.schema_ready) return;
+            const file = event?.target?.files?.[0];
+            if (event?.target) event.target.value = '';
+            if (!file) return;
+
+            try {
+                const text = await file.text();
+                const parsed = parseIcsHolidays(text);
+                if (parsed.length === 0) {
+                    setHolidayFetchStatus('warn', `No valid VEVENT entries found in "${file.name}".`);
+                    return;
+                }
+                const existingMap = policyState.holidays || {};
+                pendingHolidayPreview = {
+                    provider: `ICS File (${file.name})`,
+                    providerKind: 'ics_file',
+                    items: parsed.map(item => ({
+                        ...item,
+                        _checked: !existingMap[item.date]?.approved
+                    }))
+                };
+                setHolidayFetchStatus('success', `Parsed ${parsed.length} date(s) from "${file.name}". Review & save below.`);
+                renderHolidayPreviewBox();
+            } catch (err) {
+                setHolidayFetchStatus('error', `Failed to read .ics file: ${err.message}`);
+            }
+        }
+
+        async function saveSelectedHolidayCandidatesUI() {
+            if (!isHomeAutoScheduleAuthorized() || !policyState.schema_ready) return;
+            if (!pendingHolidayPreview || !Array.isArray(pendingHolidayPreview.items)) return;
+            const selected = pendingHolidayPreview.items.filter(x => x._checked);
+            if (selected.length === 0) { alert('Select at least one holiday to save.'); return; }
+
+            const rows = buildHolidayUpsertRows(
+                selected,
+                policyState.holidays,
+                HOME_DEVICE_ID,
+                currentUserSession?.user?.id,
+                new Date().toISOString()
+            );
+            if (rows.length === 0) { alert('No valid holiday dates selected.'); return; }
+
+            syncUiState.status = 'saving';
+            evaluateAndRenderSyncBanner('saving', `Saving ${rows.length} suggested holiday(s)...`);
+
+            const { error } = await _supabase.from('schedule_holidays').upsert(rows, { onConflict: 'date, device_id' });
+            if (error) {
+                syncUiState.status = 'failed';
+                evaluateAndRenderSyncBanner('failed', error.message);
+                alert('Failed to save holidays: ' + error.message);
+                return;
+            }
+
+            closeHolidayPreviewUI();
+            setHolidayFetchStatus('success', `Saved ${rows.length} holiday(s) as Suggested Only. Approve them to apply to your schedule.`);
+            await fetchConfig();
+            beginAwaitingAck(policyState.revision);
+        }
+
+        function getFilteredHolidaysList() {
+            const yearFilter = document.getElementById('holidayFilterYear')?.value || 'all';
+            const statusFilter = document.getElementById('holidayFilterStatus')?.value || 'all';
+            return Object.values(policyState.holidays || {})
+                .filter(h => {
+                    if (yearFilter !== 'all' && !String(h.date || '').startsWith(yearFilter + '-')) return false;
+                    if (statusFilter === 'pending' && h.approved) return false;
+                    if (statusFilter === 'approved' && !h.approved) return false;
+                    return true;
+                })
+                .sort((a, b) => a.date.localeCompare(b.date));
+        }
+
+        function renderHolidaysUI() {
+            initHolidayControlsUI();
+            const list = document.getElementById('holidaysList');
+            const filterYearSel = document.getElementById('holidayFilterYear');
+            const summaryEl = document.getElementById('holidayListSummary');
+            const allHolidays = Object.values(policyState.holidays || {}).sort((a, b) => a.date.localeCompare(b.date));
+
+            if (filterYearSel) {
+                const prevVal = filterYearSel.value || 'all';
+                const years = Array.from(new Set(allHolidays.map(h => String(h.date || '').slice(0, 4)).filter(Boolean))).sort();
+                filterYearSel.innerHTML = '<option value="all">All Years</option>';
+                years.forEach(y => {
+                    const opt = document.createElement('option');
+                    opt.value = y;
+                    opt.innerText = y;
+                    if (y === prevVal) opt.selected = true;
+                    filterYearSel.appendChild(opt);
+                });
+            }
+
+            if (summaryEl) {
+                const approvedCnt = allHolidays.filter(h => h.approved).length;
+                const pendingCnt = allHolidays.length - approvedCnt;
+                summaryEl.innerText = `${approvedCnt} Approved • ${pendingCnt} Pending`;
+            }
+
+            renderUpcomingHolidayBanner();
+            if (!list) return;
+            list.innerHTML = '';
+
+            const holidays = getFilteredHolidaysList();
+            if (holidays.length === 0) {
+                list.innerHTML = '<div style="font-size: 0.8rem; color: var(--text-secondary);">No holidays match the current filter.</div>';
+                return;
+            }
+
+            const sourceLabels = { imported: 'Live / ICS', preset_malaysia: 'Preset', manual: 'Manual' };
             holidays.forEach(h => {
+                const dt = new Date(h.date + 'T12:00:00');
+                const dayName = DAY_NAMES[dt.getDay()];
                 const row = document.createElement('div');
                 row.className = 'rule-row';
                 const statusBadge = h.approved
                     ? '<span class="action-status-pill action-status-completed">★ Approved</span>'
                     : '<span class="action-status-pill action-status-missed_window">☆ Suggested Only</span>';
+                const srcLabel = sourceLabels[h.source] || h.source || 'Manual';
                 row.innerHTML = `
-                    <div>
+                    <div style="min-width: 0; flex: 1;">
                         <div style="font-size: 0.83rem; font-weight: 600; color: #fff;">
-                            ${h.date} — ${escapeHtml(h.name)} ${statusBadge}
+                            ${h.date} (${dayName}) — ${escapeHtml(h.name)} ${statusBadge}
                         </div>
                         <div style="font-size: 0.72rem; color: var(--text-secondary); margin-top: 0.15rem;">
-                            Scope: ${escapeHtml(h.state_scope)} • Mode: ${MODE_META[h.mode]?.label || h.mode}
+                            Scope: ${escapeHtml(h.state_scope)} • Source: ${escapeHtml(srcLabel)}
                         </div>
                     </div>
-                    <div style="display: flex; gap: 0.35rem;">
+                    <div style="display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap;">
+                        <select class="field-select" style="min-height: 28px; padding: 0.15rem 0.4rem; font-size: 0.72rem;" onchange="updateHolidayModeUI('${h.date}', this.value)">
+                            <option value="full_skip" ${h.mode === 'full_skip' ? 'selected' : ''}>Full Skip</option>
+                            <option value="clock_in_only" ${h.mode === 'clock_in_only' ? 'selected' : ''}>Clock-in Only</option>
+                            <option value="clock_out_only" ${h.mode === 'clock_out_only' ? 'selected' : ''}>Clock-out Only</option>
+                        </select>
                         <button type="button" class="btn-chip ${h.approved ? '' : 'btn-chip-success'}" style="min-height: 30px; padding: 0.2rem 0.55rem;" onclick="toggleHolidayApprovalUI('${h.date}', ${!h.approved})">${h.approved ? 'Unapprove' : 'Approve'}</button>
                         <button type="button" class="btn-chip btn-chip-danger" style="min-height: 30px; padding: 0.2rem 0.55rem;" onclick="deleteHolidayUI('${h.date}')">✕</button>
                     </div>
@@ -3194,61 +3948,73 @@
         }
 
         async function importMalaysiaHolidayPresetUI() {
-            if (!isHomeAutoScheduleAuthorized() || !policyState.schema_ready) return;
-            const state = document.getElementById('holidayStateSelect')?.value || 'Selangor';
-            const year = document.getElementById('holidayYearSelect')?.value || '2026';
-            const preset = MALAYSIA_HOLIDAY_PRESETS[year] || [];
-            const filtered = preset.filter(h => h.scope === 'National' || (state !== 'National' && h.scope.split(',').includes(state)));
-
-            if (filtered.length === 0) { alert('No preset holidays found for that selection.'); return; }
-
-            const rows = filtered.map(h => {
-                const existing = policyState.holidays ? policyState.holidays[h.date] : null;
-                const row = {
-                    date: h.date,
-                    device_id: HOME_DEVICE_ID,
-                    name: h.name,
-                    state_scope: state,
-                    mode: existing ? existing.mode : 'full_skip',
-                    source: 'preset_malaysia',
-                    approved: existing ? existing.approved : false,
-                    updated_at: new Date().toISOString()
-                };
-                if (currentUserSession?.user?.id) row.user_id = currentUserSession.user.id;
-                return row;
-            });
-
-            const { error } = await _supabase.from('schedule_holidays').upsert(rows, { onConflict: 'date, device_id' });
-            if (error) { alert('Failed to load suggested holidays: ' + error.message); return; }
-
-            await fetchConfig();
-            alert(`Loaded ${rows.length} Malaysian suggested holiday(s) for ${state} (${year}).\n\nThey are marked "Suggested Only" and will NOT affect your schedule until you review and approve them.`);
+            return await fetchHolidayCandidatesUI();
         }
 
         async function approveAllSuggestedHolidaysUI() {
             if (!isHomeAutoScheduleAuthorized() || !policyState.schema_ready) return;
-            const pending = Object.values(policyState.holidays || {}).filter(h => !h.approved);
-            if (pending.length === 0) { alert('There are no unapproved suggested holidays.'); return; }
+            const yearFilter = document.getElementById('holidayFilterYear')?.value || 'all';
+            const pending = Object.values(policyState.holidays || {}).filter(h => !h.approved && (yearFilter === 'all' || String(h.date || '').startsWith(yearFilter + '-')));
+            if (pending.length === 0) { alert('There are no unapproved suggested holidays matching the current filter.'); return; }
             if (!confirm(`Confirm approval of ${pending.length} suggested holiday(s)?\n\nApproved holidays will apply to your schedule and immediately synchronize to your desktop scheduler.`)) return;
 
             syncUiState.status = 'saving';
             evaluateAndRenderSyncBanner('saving', 'Approving selected holidays...');
 
             const nowIso = new Date().toISOString();
-            const updates = pending.map(h => ({
-                date: h.date,
-                device_id: HOME_DEVICE_ID,
-                user_id: currentUserSession?.user?.id,
-                name: h.name,
-                state_scope: h.state_scope,
-                mode: h.mode || 'full_skip',
-                source: h.source || 'preset_malaysia',
-                approved: true,
-                approved_at: nowIso,
-                updated_at: nowIso
-            }));
+            const updates = pending.map(h => {
+                const row = {
+                    date: h.date,
+                    device_id: HOME_DEVICE_ID,
+                    name: h.name,
+                    state_scope: h.state_scope,
+                    mode: h.mode || 'full_skip',
+                    source: h.source || 'preset_malaysia',
+                    approved: true,
+                    approved_at: nowIso,
+                    updated_at: nowIso
+                };
+                if (currentUserSession?.user?.id) row.user_id = currentUserSession.user.id;
+                return row;
+            });
             const { error } = await _supabase.from('schedule_holidays').upsert(updates, { onConflict: 'date, device_id' });
             if (error) { alert('Failed to approve holidays: ' + error.message); return; }
+
+            await fetchConfig();
+            beginAwaitingAck(policyState.revision);
+        }
+
+        async function updateHolidayModeUI(dateStr, mode) {
+            if (!isHomeAutoScheduleAuthorized() || !MODE_META[mode]) return;
+            syncUiState.status = 'saving';
+            evaluateAndRenderSyncBanner('saving', 'Updating holiday mode...');
+            const { error } = await _supabase
+                .from('schedule_holidays')
+                .update({ mode, updated_at: new Date().toISOString() })
+                .eq('date', dateStr)
+                .eq('device_id', HOME_DEVICE_ID);
+            if (error) { alert(error.message); return; }
+            await fetchConfig();
+            beginAwaitingAck(policyState.revision);
+        }
+
+        async function clearPendingHolidaysUI() {
+            if (!isHomeAutoScheduleAuthorized() || !policyState.schema_ready) return;
+            const yearFilter = document.getElementById('holidayFilterYear')?.value || 'all';
+            const pending = Object.values(policyState.holidays || {}).filter(h => !h.approved && (yearFilter === 'all' || String(h.date || '').startsWith(yearFilter + '-')));
+            if (pending.length === 0) { alert('No unapproved suggested holidays to clear.'); return; }
+            if (!confirm(`Remove ${pending.length} unapproved suggested holiday(s)? Approved holidays will NOT be touched.`)) return;
+
+            syncUiState.status = 'saving';
+            evaluateAndRenderSyncBanner('saving', 'Clearing pending holidays...');
+            const dates = pending.map(h => h.date);
+            const { error } = await _supabase
+                .from('schedule_holidays')
+                .delete()
+                .eq('device_id', HOME_DEVICE_ID)
+                .eq('approved', false)
+                .in('date', dates);
+            if (error) { alert('Failed to clear pending holidays: ' + error.message); return; }
 
             await fetchConfig();
             beginAwaitingAck(policyState.revision);
@@ -3295,7 +4061,7 @@
 
             if (document.getElementById('manualHolidayName')) document.getElementById('manualHolidayName').value = '';
             await fetchConfig();
-            if (approved) beginAwaitingAck(policyState.revision);
+            beginAwaitingAck(policyState.revision);
         }
 
         async function toggleHolidayApprovalUI(dateStr, approved) {
@@ -3405,6 +4171,7 @@
             triggerAttendanceModalSuccess(proof);
             updateScheduleUI(currentTodaySchedule);
             renderDateInspector();
+            renderUpcomingHolidayBanner();
         }
 
         function openProofLightboxWeb() {
@@ -3472,6 +4239,7 @@
                 pastNotice.style.display = (inStatus === 'missed_window' || outStatus === 'missed_window') ? 'block' : 'none';
             }
             renderDateInspector();
+            renderUpcomingHolidayBanner();
         }
 
         // ==========================================

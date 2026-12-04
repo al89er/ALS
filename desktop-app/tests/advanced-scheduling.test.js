@@ -1149,3 +1149,49 @@ test('12. Strict account & edition boundaries plus RLS/migration security assert
   assert.equal(/service_role/i.test(rootHtml), false);
   assert.equal(/service_role/i.test(deskHtml), false);
 });
+
+test('13. REGRESSION: policy revision bump without changing today clock_out time does NOT reject armed cron as STALE_REVISION', async () => {
+  resetAllState();
+  const todayStr = getTodayStr();
+  const eveningTime = getSameDayTimeOffset(90);
+
+  mockSupabase.db.daily_schedules = [{
+    date: todayStr,
+    device_id: 'home_desktop_agent',
+    effective_mode: 'normal',
+    scheduled_clock_in: getSameDayTimeOffset(-60),
+    scheduled_clock_out: eveningTime,
+    planned_clock_in: getSameDayTimeOffset(-60),
+    planned_clock_out: eveningTime,
+    clock_in_done: true,
+    clock_out_done: false,
+    clock_in_status: 'completed',
+    clock_out_status: 'pending'
+  }];
+
+  const registered = [];
+  const executed = [];
+  scheduler.__test.setRuntimeDependenciesForTest({
+    cronSchedule: (expr, cb) => {
+      const task = { expr, cb, stopped: false, stop() { this.stopped = true; } };
+      registered.push(task);
+      return task;
+    },
+    executeClockAction: async (actionType) => {
+      executed.push(actionType);
+      return { success: true };
+    }
+  });
+
+  await scheduler.reconcileSchedule(mockSupabase, { triggerSource: 'startup', force: true });
+  const clockOutCron = registered.find((t) => !t.stopped && t.expr !== '0 0 * * *');
+  assert.ok(clockOutCron, 'clock_out cron should be armed at rev 1');
+
+  // Simulate an unrelated policy revision bump (e.g. future date edit) while clock_out keeps the same time
+  mockSupabase.db.schedule_policy_state[0].revision = 2;
+  await scheduler.reconcileSchedule(mockSupabase, { triggerSource: 'realtime_policy', force: true, eventRevision: 2 });
+
+  // Firing the original armed clock_out cron must succeed instead of failing with STALE_REVISION
+  await clockOutCron.cb();
+  assert.deepEqual(executed, ['clock_out']);
+});
